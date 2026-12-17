@@ -1,0 +1,121 @@
+class: GalaxyUserTool
+id: tissue_full_evaluation
+name: TISSUE Full Cross-Validated Evaluation
+version: 1.0.0
+description: Comprehensive cross-validated TISSUE evaluation across all measured spatial genes
+container: quay.io/biocontainers/squidpy:1.5.0
+shell_command: |
+  mkdir -p work_dir
+  cd work_dir
+  tar -xzf '$(inputs.code_bundle.path)'
+
+  # Handle potential gzipped inputs for scrna_counts
+  if gzip -t '$(inputs.scrna_counts.path)' 2>/dev/null; then
+    gzip -dc '$(inputs.scrna_counts.path)' > scrna_in.txt
+    SCRNA_IN="scrna_in.txt"
+  else
+    SCRNA_IN='$(inputs.scrna_counts.path)'
+  fi
+
+  # Handle potential gzipped inputs for spatial_counts
+  if gzip -t '$(inputs.spatial_counts.path)' 2>/dev/null; then
+    gzip -dc '$(inputs.spatial_counts.path)' > spatial_in.txt
+    SPATIAL_IN="spatial_in.txt"
+  else
+    SPATIAL_IN='$(inputs.spatial_counts.path)'
+  fi
+
+  PYTHONPATH=. python3 '$(inputs.wrapper_script.path)' \
+    --spatial-counts "$SPATIAL_IN" \
+    --locations '$(inputs.locations.path)' \
+    --scrna-counts "$SCRNA_IN" \
+    --n-folds $(inputs.n_folds) \
+    --n-pv $(inputs.n_pv) \
+    --seed $(inputs.seed) \
+    --out-prefix ../galaxy_out
+  cd ..
+inputs:
+- name: spatial_counts
+  label: Spatial count matrix
+  type: data
+  format:
+  - tabular
+  - txt
+  - tabular.gz
+  - txt.gz
+  - data
+- name: locations
+  label: Spatial locations
+  type: data
+  format:
+  - tabular
+  - txt
+  - data
+- name: scrna_counts
+  label: scRNA-seq count matrix
+  type: data
+  format:
+  - tabular
+  - txt
+  - tabular.gz
+  - txt.gz
+  - data
+- name: code_bundle
+  label: TISSUE code bundle
+  type: data
+  format:
+  - tar.gz
+  - tgz
+  - data
+- name: wrapper_script
+  label: Evaluation runner script
+  type: data
+  format:
+  - txt
+  - data
+- name: n_folds
+  label: Number of CV folds
+  type: integer
+  value: 10
+- name: n_pv
+  label: Principal vectors for SpaGE
+  type: integer
+  value: 10
+- name: seed
+  label: Random seed
+  type: integer
+  value: 444
+outputs:
+- name: per_gene_metrics
+  label: TISSUE Per-Gene Evaluation Metrics
+  type: data
+  format: csv
+  from_work_dir: galaxy_out_per_gene_metrics.csv
+- name: overall_summary
+  label: TISSUE Overall Evaluation Summary
+  type: data
+  format: json
+  from_work_dir: galaxy_out_overall_summary.json
+- name: calibration_curve
+  label: TISSUE Calibration Curve across Measured Genes
+  type: data
+  format: png
+  from_work_dir: galaxy_out_calibration_curve.png
+- name: acta2_pi_map
+  label: TISSUE Acta2 Prediction Interval Width Map
+  type: data
+  format: png
+  from_work_dir: galaxy_out_acta2_pi_width.png
+- name: all_genes_per_cell
+  label: TISSUE Per-Cell Per-Gene Prediction and Interval Table
+  type: data
+  format: csv
+  from_work_dir: galaxy_out_all_genes_per_cell.csv
+help:
+  format: markdown
+  content: |-
+    Executes comprehensive cross-validated held-out evaluation across all measured genes in spatial transcriptomics:
+    - Exact full-transcriptome library sizing and log1p preprocessing on reference scRNA-seq.
+    - K-fold cross validation excluding held-out genes from both predictor and calibration sets.
+    - Multi-alpha prediction interval assessment at 77%, 80%, 90%, and 95% nominal coverage.
+    - Generates per-gene metrics, calibration curves, per-cell predictions/intervals, and Acta2 spatial width map.

@@ -1,0 +1,134 @@
+class: GalaxyUserTool
+id: tissue_spatial_prediction
+name: TISSUE Spatial Gene Expression and Prediction Intervals
+version: 1.2.0
+description: Uncertainty-calibrated spatial transcriptomics prediction and prediction intervals
+container: quay.io/biocontainers/squidpy:1.5.0
+shell_command: |
+  mkdir -p work_dir
+  cd work_dir
+  tar -xzf '$(inputs.code_bundle.path)'
+
+  # Handle potential gzipped inputs for scrna_counts
+  if gzip -t '$(inputs.scrna_counts.path)' 2>/dev/null; then
+    gzip -dc '$(inputs.scrna_counts.path)' > scrna_in.txt
+    SCRNA_IN="scrna_in.txt"
+  else
+    SCRNA_IN='$(inputs.scrna_counts.path)'
+  fi
+
+  # Handle potential gzipped inputs for spatial_counts
+  if gzip -t '$(inputs.spatial_counts.path)' 2>/dev/null; then
+    gzip -dc '$(inputs.spatial_counts.path)' > spatial_in.txt
+    SPATIAL_IN="spatial_in.txt"
+  else
+    SPATIAL_IN='$(inputs.spatial_counts.path)'
+  fi
+
+  PYTHONPATH=. python3 '$(inputs.wrapper_script.path)' \
+    --spatial-counts "$SPATIAL_IN" \
+    --locations '$(inputs.locations.path)' \
+    --scrna-counts "$SCRNA_IN" \
+    --target-gene '$(inputs.target_gene)' \
+    --prediction-method '$(inputs.prediction_method)' \
+    --alpha-level $(inputs.alpha_level) \
+    --seed $(inputs.seed) \
+    --out-prefix ../galaxy_out
+  cd ..
+inputs:
+- name: spatial_counts
+  label: Spatial count matrix (txt or txt.gz)
+  type: data
+  format:
+  - tabular
+  - txt
+  - tabular.gz
+  - txt.gz
+  - data
+- name: locations
+  label: Spatial locations
+  type: data
+  format:
+  - tabular
+  - txt
+  - data
+- name: scrna_counts
+  label: scRNA-seq count matrix (txt or txt.gz)
+  type: data
+  format:
+  - tabular
+  - txt
+  - tabular.gz
+  - txt.gz
+  - data
+- name: code_bundle
+  label: TISSUE code bundle (tar.gz)
+  type: data
+  format:
+  - tar.gz
+  - tgz
+  - data
+- name: wrapper_script
+  label: Wrapper runner script
+  type: data
+  format:
+  - txt
+  - data
+- name: target_gene
+  label: Target gene
+  type: text
+  value: acta2
+- name: prediction_method
+  label: Prediction method
+  type: text
+  value: spage
+- name: alpha_level
+  label: Alpha level for prediction interval (1 - alpha coverage)
+  type: float
+  value: 0.23
+- name: seed
+  label: Random seed
+  type: integer
+  value: 42
+outputs:
+- name: pi_plot
+  label: TISSUE Prediction Interval Width Map
+  type: data
+  format: png
+  from_work_dir: galaxy_out_pi_width.png
+- name: prediction_plot
+  label: TISSUE Predicted vs Actual Expression Map
+  type: data
+  format: png
+  from_work_dir: galaxy_out_prediction_vs_actual.png
+- name: per_cell_table
+  label: TISSUE Per-Cell Prediction and Interval Table
+  type: data
+  format: csv
+  from_work_dir: galaxy_out_per_cell_results.csv
+- name: summary_metrics
+  label: TISSUE Evaluation Summary Metrics
+  type: data
+  format: json
+  from_work_dir: galaxy_out_summary.json
+help:
+  format: markdown
+  content: |-
+    Executes the TISSUE pipeline for spatial transcriptomics gene expression prediction and conformal uncertainty estimation / prediction intervals. Accepts uncompressed or gzipped count matrices.
+
+    **Inputs**
+    - `spatial_counts`: Tab-delimited spatial expression counts matrix (cells in rows, genes in columns). Can be gzipped.
+    - `locations`: Tab-delimited spatial locations file with X and Y cell coordinates.
+    - `scrna_counts`: Tab-delimited scRNA-seq expression counts matrix (cells in columns, genes in rows). Can be gzipped.
+    - `code_bundle`: Compressed archive containing the TISSUE library package.
+    - `wrapper_script`: Python script coordinating data loading, SpaGE prediction, graph building, and conformal prediction interval generation.
+    - `target_gene`: Target gene to hold out, predict, and evaluate (e.g. `acta2`).
+    - `prediction_method`: Method for spatial gene prediction (`spage`).
+    - `alpha_level`: Significance level alpha for (1 - alpha) prediction intervals (e.g. `0.23` for 77% coverage).
+    - `seed`: Random seed for reproducibility.
+
+    **Outputs**
+    - `pi_plot`: Spatial scatter plot of prediction interval widths (matching Nature 2026 Extended Data Figure 1C).
+    - `prediction_plot`: Two-panel spatial plot comparing actual held-out expression vs predicted expression.
+    - `per_cell_table`: CSV table with per-cell coordinates, measured expression, predictions, and interval bounds.
+    - `summary_metrics`: JSON file with quantitative metrics including empirical coverage, MAE, Pearson r, and interval statistics.
